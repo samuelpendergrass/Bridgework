@@ -7,7 +7,7 @@ function apPart(beat){const k=arrBody().findIndex(b=>beat>=b.start-1e-6&&beat<b.
 // The section panel shows the part that plays, from where each one starts. Another picked by hand stays until the next one starts, and it
 // waits while something is being changed: a drag, typing, a list that's open, bars picked and not used yet, or a change a moment ago
 function apFollow(){const a=curArr();if(!a||isRO(a))return;const i=apPart(apTime());if(i==null||i===apShown)return;const f=document.activeElement;
- if(apHeld||dragData||addAt!=null||bsel.size>1||barPick||barHold&&barRange||(barSel!=null||barDot)&&Date.now()-apHand<8000||f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))return;
+ if(apShut||apHeld||dragData||addAt!=null||bsel.size>1||barPick||barHold&&barRange||(barSel!=null||barDot)&&Date.now()-apHand<8000||f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))return;
  apShown=i;if(bsel.size===1&&bsel.has(i))return;const r=barRows;setSel([i]);barRows=r;draw()}
 let apUntil=null;      // where it stops by itself: the end of the section being played (barPlay)
 function apTime(){return ap?ap.p0+(AC.currentTime-ap.at)*(ap.bpm||S.bpm)/60:apP}

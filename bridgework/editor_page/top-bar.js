@@ -182,8 +182,8 @@ async function makeFiles(all){if(making||(rh&&rh.busy))return;if(soloPlay){stopS
 function draw(){const m=document.getElementById("main");if(onRefTab())refInit();if(tab==="cues")cueInit();const y=m.scrollTop;
  if(VER&&!arrs)return;                    // the app hasn't said what the service plays yet
  if(tab==="stems"||tab==="song"){drawStems();return}
- m.innerHTML="";header(m);
- if(tab==="arrange"){drawArrange(m);m.scrollTop=y;return}
+ if(tab==="arrange")panelSeen();m.innerHTML="";header(m);
+ if(tab==="arrange"){drawArrange(m);panelGlide(m);m.scrollTop=y;return}
  if(tab==="cues"){drawCues(m);m.scrollTop=y;return}
  if(tab==="tracks"){drawCustom(m);m.scrollTop=y;return}
  if(pcList!==null)m.append(pcPanel());

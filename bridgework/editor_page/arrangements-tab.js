@@ -22,7 +22,8 @@ function partHead(l,V){const a=curArr(),body=arrBody(),one=l.length===1;
        ...L.map(z=>$("option",{value:z.name,...(cur===z.name?{selected:""}:{}),text:z.name}))))})():null,
    $("span",{class:"arrright"},
     $("button",{title:"Copy after the selection (⌥-drag copies anywhere)",onclick:()=>seqMoveSel(l[l.length-1]+1,true)},"Copy"),
-    $("button",{class:"del",onclick:seqRemoveSel},"Delete")))}
+    $("button",{class:"del",onclick:seqRemoveSel},"Delete")),
+  $("button",{class:"barx",title:"Close (Esc)","aria-label":"Close the section panel",onclick:panelClose},"✕"))}
 // the vocal tracks where the audio is from another section, as they'd sing its words: the picked bars, or all of it in the part
 function voxButton(l,V){if(!singers())return null;const q=curArr().sequence,off=lyricsOff(),whole=i=>borrows(i)||asObj(q[i]).vocals===false;
  const runs=V?swapRuns(V.i).filter(r=>!r.off&&(barSel!=null?r.at===barSel:!barRange||r.at<barRange[1]&&r.at+r.bars>barRange[0])):[],parts=V&&(barSel!=null&&runs.length||barRange)?[]:l.filter(whole),any=!off&&(runs.length>0||parts.length>0),on=!off&&runs.every(r=>r.vocals)&&parts.every(i=>asObj(q[i]).vocals!==false);
@@ -96,7 +97,7 @@ function drawArrange(m){arrInit();arrRelayout();
  const l=selList();
  if(!made&&ro)main.append($("p",{class:"lbl",text:a.default?"The song exactly as it came from MultiTracks. Duplicate it to make changes.":a.set?"":"Read only. Unlock it to make changes."}));
  const arrSlot=$("div",{class:"arrslot"});main.append(arrSlot);       // the arrangement, under Play
- const barSlot=$("div",{});main.append(barSlot);      // the selected part: its name and settings, its audio and its bars, drawn large (barsPanel)
+ const barSlot=$("div",{class:"barslot"});barSlot._open=!ro&&l.length>0;main.append(barSlot);      // the selected part: its name and settings, its audio and its bars, drawn large (barsPanel)
  if(!ro){barSlot.append(barsPanel(l,L&&(L.error||L.set)?null:barView()));pvPaint()}
  // the arrangement strip, sized by bars (it always fits the window), with the Guide and the lyric section each part plays
  const bars=i=>body[i]?(body[i].end-body[i].start)/N:((arrPalette().find(p=>p.name===bn(a.sequence[i]))||{}).bars||4);
@@ -134,7 +135,7 @@ function drawArrange(m){arrInit();arrRelayout();
   const early=cut&&ln&&ra;
   pairs.push({w:bars(i),el,g:$("span",{class:cut?"early":"",title:cut?`The Guide switches 1 bar early here, so it calls out ${n} before you get there`+(early?`, and its first slide shows ${nb(ra)} early`:""):"",text:cut?"◂ 1 bar"+(early?" · "+ra:""):""})})});
  const rows=$("div",{class:"arows"});
- const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size){setSel([]);draw()}},ondragover:e=>{if(!dragData||(ro&&!made))return;e.preventDefault();const on=made?null:dropOn(strip,e);e.dataTransfer.dropEffect=on!=null||dragData.copy||e.altKey?"copy":"move";showDrop(strip,dropIndex(strip,e.clientX,e.clientY),on)},
+ const strip=$("div",{class:"astrip",onclick:()=>{if(bsel.size)panelClose()},ondragover:e=>{if(!dragData||(ro&&!made))return;e.preventDefault();const on=made?null:dropOn(strip,e);e.dataTransfer.dropEffect=on!=null||dragData.copy||e.altKey?"copy":"move";showDrop(strip,dropIndex(strip,e.clientX,e.clientY),on)},
   ondragleave:e=>{if(!strip.contains(e.relatedTarget))clearDrop()},
   ondrop:e=>{e.preventDefault();if(ro&&!made)return;const d=dragData;const on=made?null:dropOn(strip,e);dragData=null;clearDrop();if(!d)return;const at=dropIndex(strip,e.clientX,e.clientY);
    if(made){if(!madeBusy)madeMoveSel(at)}
@@ -166,6 +167,7 @@ function clearDrop(){document.querySelectorAll(".dropon").forEach(e=>e.classList
 function showDrop(row,at,on){clearDrop();if(on!=null){const t=row.querySelector(`.ablock[data-i="${on}"]`);if(t)t.classList.add("dropon");return}const el=row.querySelector(`.ablock[data-i="${at}"]`);if(el)el.classList.add("dropb");else{const r=row.querySelectorAll(".arow");if(r.length)r[r.length-1].classList.add("dropend")}}
 document.addEventListener("keydown",e=>{if(tab!=="arrange"||!S||e.target.isContentEditable||/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName))return;const a=curArr();
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?arrRedo():arrUndo();return}
+ if(e.key==="Escape"&&bsel.size&&a&&!isRO(a)){e.preventDefault();panelClose();return}
  if(e.target.tagName==="BUTTON")return;
  if(e.key===" "&&!e.metaKey&&!e.ctrlKey){e.preventDefault();apPlay();return}
  if(a&&a.default&&S.made&&bsel.size===1&&(e.key==="Delete"||e.key==="Backspace")&&!madeBusy){e.preventDefault();madeDel(selList()[0]);return}
@@ -174,5 +176,4 @@ document.addEventListener("keydown",e=>{if(tab!=="arrange"||!S||e.target.isConte
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="a"){e.preventDefault();setSel(a.sequence.map((_,i)=>i));draw();return}
  if(e.metaKey||e.ctrlKey||!bsel.size)return;
  if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();seqRemoveSel()}
- else if(e.key==="Escape"){e.preventDefault();setSel([]);draw()}
  else if((e.key==="ArrowLeft"||e.key==="ArrowRight")&&e.altKey){e.preventDefault();seqNudge(e.key==="ArrowLeft"?-1:1)}});

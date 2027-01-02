@@ -908,6 +908,7 @@ PAGE_JS = (
     "arrangements",          # arrangements: the list, undo, saving, editing blocks
     "borrow-bars",           # arrangements: some bars of a part playing other bars of the song
     "add-section",           # arrangements: the + between two parts, and its chooser
+    "section-panel",         # arrangements: the section panel sliding open and shut
     "arrangement-waves",     # the waveform along the bottom of each part of an arrangement
     "arrangement-playback",  # playing an arrangement
     "arrangements-tab",      # the Arrangements tab itself, dragging blocks
