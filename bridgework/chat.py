@@ -558,6 +558,13 @@ def _row(P: dict, c: dict, use: dict) -> Optional[dict]:
     return mine[0] if mine else None
 
 
+def spelled(said: dict) -> str:
+    """An answer with its table in words, for a model. {"head", "rows", "on": the row it's about, "first": how many show at once, "of": what they are, "note"}"""
+    t = said.get("table")
+    return (said.get("text") or "") + ("" if not t else "\n" + "\n".join(", ".join(f"{h.lower()} {x}" if i else x for i, (h, x) in enumerate(zip(t["head"], r))) for r in t["rows"])
+                                       + (f"\n{t['note']}" if t.get("note") else ""))
+
+
 # ---- what the model is told and can do -----------------------------------------------------------
 
 SYSTEM = """You are the chat inside Bridgework, which builds Ableton Live sets for church services. Today is {today}.
@@ -572,7 +579,7 @@ Under a message, Bridgework adds what it looked up: the service, the song, and t
 - To make the set file, call build_set. For practice files for the band, call rehearsal_tracks.
 - If two commands fit equally well, or you can't tell what should change, call not_sure. "Make it bigger" or "do something with the bridge" could be several things.
 For tracks that should be off, quieter or louder in the whole song, call propose_mix. For anything about when a song was played before, its key then, or who led it, call last_played.
-If they ask a question about this service or song, answer it in a sentence, with no command. For anything else, such as exporting stems or lyrics, writing lyrics, settings, or moving, adding, swapping or deleting songs, call cant_do.
+For which songs are in the service, their keys, or who leads them, call check_service. If they ask another question about this service or song, answer it in a sentence, with no command. For anything else, such as exporting stems or lyrics, writing lyrics, settings, or moving, adding, swapping or deleting songs, call cant_do.
 Never ask again what you asked before: act on what they answered. Taking a change back is the Undo button on it. Answer in plain words, without headings or lists."""
 
 # what the chat can't do, and where it's done
@@ -1339,7 +1346,7 @@ class Chat:
                                             "undone": ". Applied, then undone.", "replaced": ". Replaced by a later one."}[c["status"]] + "]")
                 if t.get("run"):
                     more = " [Shown with a button that starts it.]"
-                out.append({"role": "assistant", "content": (t.get("text") or "") + more})
+                out.append({"role": "assistant", "content": spelled(t) + more})
         return out
 
     def _waiting(self, service: bool = False) -> dict:
@@ -1404,7 +1411,7 @@ class Chat:
     def _answer(self, job: dict, past: List[dict], text: str, context: dict, picked: List[dict]) -> dict:
         def step(what: str, instead: bool = False) -> None:
             self._step(job, what, instead)
-        from . import add_section, alt_intro, borrow, commands, dynamics, instrumental, versions
+        from . import add_section, alt_intro, borrow, commands, dynamics, in_service, instrumental, versions
 
         def intro(flow: dict, answer: bool = False) -> Optional[dict]:
             here = [p for p in picked if p["song"] in ("", flow["use"].get("song"))]
@@ -1495,6 +1502,8 @@ class Chat:
                 return {"text": NOT_LOOKED_UP}
             if not m["calls"] and CANT_SAID.match(m["content"]):        # said instead of called: where it's done is then a guess of the model's
                 return {"text": CANT["other"], "place": text[:80]}
+            if not m["calls"] and use["service"] and in_service.lists(self.root, use, m["content"]):       # every song, written out: the same as a table
+                return in_service.run(self.root, use, "check_service", {"about": "songs"}, text)[0]
             if not m["calls"]:
                 return {"text": m["content"] or "I don’t have an answer to that. Try saying it another way."}
             messages.append({"role": "assistant", "content": m["content"], "calls": m["calls"]})
@@ -1567,6 +1576,9 @@ class Chat:
         try:
             out = {"text": past.last_played(song, person, text, near, step, told=told, before=looked.get("at", "") if EARLIER.search(text) else "",
                                             here=looked.get("here") or next((str(here[k]) for k in ("service_type_id", "service_type") if here.get(k)), ""))}
+            shown = told.pop("shown", None)
+            if shown:                                       # the short of it, and the rest as a table
+                out = {"text": shown["line"], "table": shown["table"]}
             return {**out, "looked": {**looked, **told}}
         except (ValueError, pc.NotSignedIn) as e:
             return {"text": str(e)}

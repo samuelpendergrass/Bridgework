@@ -179,9 +179,27 @@ def test_slowing_down_with_no_section_named_is_the_whole_song(root):  # noqa: F8
 
 
 def test_answers_about_the_service(root):  # noqa: F811
-    assert "Hail: C, 120 BPM" in _ask(root, "check_service", "what keys are we in", song="", about="keys")[0]["text"]
-    assert "Hail: " in _ask(root, "check_service", "how long is it", song="", about="length")[0]["text"]
+    rows = lambda about: _ask(root, "check_service", "tell me", song="", about=about)[0]["table"]["rows"]
+    assert ["Hail", "C", "120 BPM"] in rows("keys")
+    assert ":" in dict(rows("length"))["Hail"]
+    assert ["Hail", "C"] in rows("songs")                                  # Planning Center can't be asked here, so no leaders
     assert "change" not in _ask(root, "check_service", "what's left to do", song="", about="ready")[0]
+
+
+def test_a_services_songs_say_who_leads(root, monkeypatch):  # noqa: F811
+    real = in_service.Service.__init__
+
+    def planned(self, *a):                                                # as if it came from Planning Center
+        real(self, *a)
+        self.svc = dict(self.svc, plan_id="5", service_type_id="7")
+    monkeypatch.setattr(in_service.Service, "__init__", planned)
+    monkeypatch.setattr(in_service.pc, "Client", lambda: None)
+    monkeypatch.setattr(in_service.pc, "plan_songs", lambda *a: [{"id": "b", "notes": [("Leader", "Robin")]}])
+    monkeypatch.setattr(in_service.pc, "plan_team", lambda *a: [])
+    t = _ask(root, "check_service", "what are we doing", song="", about="songs")[0]
+    assert t["table"]["head"] == ["Song", "Key", "Led by"] and ["Hail", "C", "Robin"] in t["table"]["rows"]
+    assert all(r[2] == "Not noted" for r in t["table"]["rows"] if r[0] != "Hail")
+    assert "Hail, key C, led by Robin" in addon.command(root, "check_service", "what are we doing", about="songs")["said"]
 
 
 def test_what_cant_be_says_why(root):  # noqa: F811
