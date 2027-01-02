@@ -79,7 +79,7 @@ const FIND=[
  {in:"Settings",t:"Your name and Planning Center sign-in",at:"Profile",to:"profile/prof-h",w:"name account login log sign in out connect pco planning center user profile my folders"},
  {in:"Settings",t:"Add new plans automatically",at:"Profile › Folders",to:"profile/fold-h",w:"folders automatic auto plans services recurring weeks broadcast decode mode acronym campus planning center"},
  {in:"Settings",t:"Where the Library is",at:"Library",to:"library/gen-h",w:"library folder location path drive root tracks shared config"},
- {in:"Settings",t:"Live template",at:"Library",to:"library/tpl-h",w:"template ableton live als set default missing"},
+ {in:"Settings",t:"Live template",at:"Library",to:"library/tpl-h",w:"template ableton live als set default missing sounds effects pads drum pad"},
  {in:"Settings",t:"Aux Returns and their outputs",at:"Stems",to:"stems/aux-h",w:"aux auxes return returns output outputs routing sends ears iem monitor names"},
  {in:"Settings",t:"Main and headphone outputs",at:"Stems",to:"stems/outs-h",w:"main master headphones headphone cue output outputs speakers interface"},
  {in:"Settings",t:"Stem rules",at:"Stems",to:"stems/rule-h",w:"stem stems rules routing aux automatic names goes output"},
