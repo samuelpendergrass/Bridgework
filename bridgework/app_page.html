@@ -3184,11 +3184,13 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
    order.push("r"+i);const x=tOf(r);if(x)mark(x,t1)})};
  const xs=(SV.saved||[]).find(y=>y.folder===P.folder)||{folder:P.folder,service_type_id:P.service_type_id||SV.st,service_type:P.service_type,plan_id:SV.plan,dates:P.plan&&P.plan.dates};
  const card=glancePanel(xs,{d:P,pre:cdLen+ctw,total:t,fill});card.classList.add("overview");
- const allPad=T.length&&T.every(x=>x.pad);
+ const allPad=T.length&&T.every(x=>x.pad),loud=!!S.production.match_loudness;
  card.prepend(h("div",{class:"cardhead"},h("h3",{text:"Service"}),h("span",{class:"dim",style:"font-size:12px",text:"Click an item to edit it, or a number between two songs for the bars between them · ← → move between them"}),h("div",{class:"grow"}),
   P.local?h("button",{class:"btn small",onclick:addItem,title:"Add an item after the selected one"},"+ Add item"):"",
-  T.length?h("button",{class:"chip"+(allPad?" on":""),"aria-pressed":allPad?"true":"false",title:allPad?"Click to remove every pad":"Add a pad to each transition that has none",
-   onclick:()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(allPad){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true)},"♪ Pad every transition"):""));
+  h("div",{class:"chips"},T.length?h("button",{class:"chip"+(allPad?" on":""),"aria-pressed":allPad?"true":"false",title:allPad?"Click to remove every pad":"Add a pad to each transition that has none",
+   onclick:()=>svEdit(s=>T.forEach(x=>{const t=s.transitions[x.key]=s.transitions[x.key]||{};if(allPad){if(x.isOp)t.pad=false;else delete t.pad;if(!Object.keys(t).length)delete s.transitions[x.key]}else if(!x.pad)t.pad=newPad(x)}),true)},"♪ Pad every transition"):"",
+   P.items.filter(r=>r.song).length>1?chip(loud,"Match song loudness",()=>svEdit(s=>{if(loud)delete s.production.match_loudness;else s.production.match_loudness=true}),
+    {again:true,title:"When you build the Live set, turn each song down to match the quietest one. Your mix inside each song stays the same"}):"")));
  const body=card.querySelector(".cardbody");
  if(pv&&pv.error)body.prepend(h("div",{class:"errbox",text:"Couldn't lay out the service: "+pv.error}));
  else if(!pv)body.prepend(h("div",{class:"note",style:"margin:0 0 10px",text:P.missing?"Transitions show once every song is in the library.":P.local?"Add items, then link a Library song to each song item. Drag items to reorder them.":"No songs in this plan."}));
@@ -3203,8 +3205,6 @@ function svOverview(P){const S=svState(),O=svOpening(P),pv=P.preview,T=pv&&pv.se
   ...PR.video_tracks.map(v=>chip(SV.sel==="vid:"+v.name,v.name,pick("vid:"+v.name),{again:true})),
   PR.trigger_tracks.length?chip(String(SV.sel||"").startsWith("trig:"),"Drum triggers ×"+PR.trigger_tracks.length,pick("trig:*"),{again:true}):"")}
  if(SET&&SET.controllers&&P.items.some(r=>r.song))foot.append(h("span",{class:"label",text:"Controller"}),ctChip());
- if(P.items.filter(r=>r.song).length>1){const on=!!S.production.match_loudness;foot.append(h("span",{class:"label",text:"Loudness"}),chip(on,"Match song loudness",
-  ()=>svEdit(s=>{if(on)delete s.production.match_loudness;else s.production.match_loudness=true}),{again:true,title:"When you build the Live set, turn each song down to match the quietest one. Your mix inside each song stays the same"}))}
  if((P.left_out||[]).length)foot.append(h("span",{class:"label",text:"Left out"}),...P.left_out.map(x=>h("span",{class:"lochip"},h("span",{text:x.title}),
   h("button",{class:"linkb",title:"Put this item back in the Live set",onclick:()=>svEdit(S=>{S.left_out=(S.left_out||[]).filter(i=>String(i)!==String(x.id));if(!S.left_out.length)delete S.left_out},true)},"Put back"))));
  if(foot.childNodes.length)body.append(foot);
